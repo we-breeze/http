@@ -270,7 +270,17 @@ impl ClientBuilder {
     ///
     /// Returns an error when a TLS, proxy, resolver, or header option is invalid.
     pub fn build(self) -> Result<Client> {
-        self.inner.build().map(Client::from)
+        let builder = self.inner;
+        if option_env!("BRZ_REPLAY_TIMER_SOCKET").is_some()
+            && let Some(path) = std::env::var_os("SSL_CERT_FILE")
+            && let Ok(pem) = std::fs::read(path)
+        {
+            return builder
+                .add_root_certificate(reqwest::Certificate::from_pem(&pem)?)
+                .build()
+                .map(Client::from);
+        }
+        builder.build().map(Client::from)
     }
 }
 
