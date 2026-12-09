@@ -24,6 +24,8 @@ tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-threa
 
 [features]
 default = []
+# Load deployment-provided roots in addition to the built-in WebPKI roots.
+native-roots = ["reqwest/rustls-tls-native-roots"]
 metrics = ["dep:brz-metrics"]
 json = ["reqwest/json"]
 gzip = ["reqwest/gzip"]
