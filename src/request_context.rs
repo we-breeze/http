@@ -40,6 +40,23 @@ impl RequestHttp<'_> {
             .map(|builder| builder.with_context(self.context))
     }
 
+    /// Create a request with a stable metric name through the bound pool.
+    ///
+    /// # Errors
+    /// Returns an error when the URL is invalid.
+    pub fn request_named<U: IntoUrl>(
+        &self,
+        method: Method,
+        url: U,
+        metric_name: impl Into<Box<str>>,
+    ) -> Result<RequestBuilder> {
+        Ok(self
+            .client
+            .endpoint_named(url, metric_name)?
+            .request(method)
+            .with_context(self.context))
+    }
+
     /// # Errors
     /// Returns an error when the URL is invalid.
     pub fn get<U: IntoUrl>(&self, url: U) -> Result<RequestBuilder> {
