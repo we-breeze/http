@@ -10,6 +10,8 @@ mod client;
 mod endpoint;
 mod profile_metrics;
 mod request;
+mod request_context;
+pub use request_context::RequestHttp;
 mod response;
 #[cfg(feature = "slow-log")]
 mod slow_log;

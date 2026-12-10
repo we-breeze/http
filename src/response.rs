@@ -105,6 +105,16 @@ impl Response {
         Ok(self)
     }
 
+    /// Complete a protocol upgrade after a successful HTTP handshake.
+    ///
+    /// # Errors
+    /// Returns an error if the peer did not upgrade the connection.
+    pub async fn upgrade(mut self) -> Result<reqwest::Upgraded> {
+        let result = self.take_inner().upgrade().await;
+        self.profile.finish(result.is_ok());
+        result
+    }
+
     /// Escapes to raw reqwest. The wrapper can no longer observe response-body
     /// completion, so the complete-request metric records a failure.
     #[must_use]

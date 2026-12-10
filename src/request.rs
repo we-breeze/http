@@ -15,11 +15,21 @@ use crate::{Response, Result};
 pub struct RequestBuilder {
     inner: reqwest::RequestBuilder,
     profile: ProfileMetrics,
+    context: Option<brz_ctx::Context>,
 }
 
 impl RequestBuilder {
     pub(crate) fn new(inner: reqwest::RequestBuilder, profile: ProfileMetrics) -> Self {
-        Self { inner, profile }
+        Self {
+            inner,
+            profile,
+            context: None,
+        }
+    }
+
+    pub(crate) fn with_context(mut self, context: &brz_ctx::Context) -> Self {
+        self.context = Some(context.clone());
+        self
     }
 
     pub fn header<K, V>(mut self, key: K, value: V) -> Self
@@ -114,9 +124,11 @@ impl RequestBuilder {
     ///
     /// Returns an error when a URL, header, or serialized request option is invalid.
     pub fn build(self) -> Result<Request> {
-        self.inner
-            .build()
-            .map(|inner| Request::new(inner, self.profile))
+        self.inner.build().map(|inner| Request {
+            inner,
+            profile: self.profile,
+            context: self.context,
+        })
     }
 
     /// Sends one logical request. Timing completes when the response body
@@ -130,16 +142,25 @@ impl RequestBuilder {
     pub async fn send(self) -> Result<Response> {
         #[cfg(feature = "slow-log")]
         let observation = crate::slow_log::Observation::builder(&self.inner);
-        let result = self.profile.send(self.inner).await;
+        let result = self.profile.send(self.inner, self.context.as_ref()).await;
         #[cfg(feature = "slow-log")]
         observation.finish(&result);
         result
+    }
+
+    /// Send a request whose payload and reply must be kept out of slow logs.
+    ///
+    /// # Errors
+    /// Returns an error when building or sending the request fails.
+    pub async fn send_without_slow_log(self) -> Result<Response> {
+        self.profile.send(self.inner, self.context.as_ref()).await
     }
 
     pub fn try_clone(&self) -> Option<Self> {
         Some(Self {
             inner: self.inner.try_clone()?,
             profile: self.profile,
+            context: self.context.clone(),
         })
     }
 }
@@ -148,17 +169,15 @@ impl RequestBuilder {
 pub struct Request {
     inner: reqwest::Request,
     profile: ProfileMetrics,
+    context: Option<brz_ctx::Context>,
 }
 
 impl Request {
-    fn new(inner: reqwest::Request, profile: ProfileMetrics) -> Self {
-        Self { inner, profile }
-    }
-
     pub fn try_clone(&self) -> Option<Self> {
         Some(Self {
             inner: self.inner.try_clone()?,
             profile: self.profile,
+            context: self.context.clone(),
         })
     }
 
@@ -168,8 +187,8 @@ impl Request {
         self.inner
     }
 
-    pub(crate) fn into_parts(self) -> (reqwest::Request, ProfileMetrics) {
-        (self.inner, self.profile)
+    pub(crate) fn into_parts(self) -> (reqwest::Request, ProfileMetrics, Option<brz_ctx::Context>) {
+        (self.inner, self.profile, self.context)
     }
 }
 

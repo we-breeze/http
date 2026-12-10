@@ -41,32 +41,24 @@ impl ProfileMetrics {
         Self
     }
 
-    #[cfg(feature = "metrics")]
-    pub(crate) async fn send(self, request: reqwest::RequestBuilder) -> reqwest::Result<Response> {
-        let mut attempt = ProfileAttempt::new(self);
-        match request.send().await {
-            Ok(response) => Ok(Response::new(response, attempt.response_profile())),
-            Err(error) => {
-                attempt.finish(false);
-                Err(error)
-            }
-        }
-    }
-
-    #[cfg(not(feature = "metrics"))]
-    #[inline]
-    pub(crate) async fn send(self, request: reqwest::RequestBuilder) -> reqwest::Result<Response> {
-        request.send().await.map(Response::new_unprofiled)
+    pub(crate) async fn send(
+        self,
+        builder: reqwest::RequestBuilder,
+        context: Option<&brz_ctx::Context>,
+    ) -> reqwest::Result<Response> {
+        let (client, request) = builder.build_split();
+        self.execute(&client, request, context).await
     }
 
     #[cfg(feature = "metrics")]
     pub(crate) async fn execute(
         self,
         client: &reqwest::Client,
-        request: reqwest::Request,
+        request: reqwest::Result<reqwest::Request>,
+        context: Option<&brz_ctx::Context>,
     ) -> reqwest::Result<Response> {
         let mut attempt = ProfileAttempt::new(self);
-        match client.execute(request).await {
+        match execute_request(client, request, context).await {
             Ok(response) => Ok(Response::new(response, attempt.response_profile())),
             Err(error) => {
                 attempt.finish(false);
@@ -80,10 +72,23 @@ impl ProfileMetrics {
     pub(crate) async fn execute(
         self,
         client: &reqwest::Client,
-        request: reqwest::Request,
+        request: reqwest::Result<reqwest::Request>,
+        context: Option<&brz_ctx::Context>,
     ) -> reqwest::Result<Response> {
-        client.execute(request).await.map(Response::new_unprofiled)
+        execute_request(client, request, context)
+            .await
+            .map(Response::new_unprofiled)
     }
+}
+
+async fn execute_request(
+    client: &reqwest::Client,
+    request: reqwest::Result<reqwest::Request>,
+    context: Option<&brz_ctx::Context>,
+) -> reqwest::Result<reqwest::Response> {
+    let mut request = request?;
+    crate::request_context::attach_metadata(&mut request, context);
+    client.execute(request).await
 }
 
 #[cfg(feature = "metrics")]

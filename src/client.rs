@@ -152,10 +152,12 @@ impl Client {
     ///
     /// Returns a reqwest error when request execution fails.
     pub async fn execute(&self, request: Request) -> Result<Response> {
-        let (request, profile) = request.into_parts();
+        let (request, profile, context) = request.into_parts();
         #[cfg(feature = "slow-log")]
         let observation = crate::slow_log::Observation::request(&request);
-        let result = profile.execute(&self.inner, request).await;
+        let result = profile
+            .execute(&self.inner, Ok(request), context.as_ref())
+            .await;
         #[cfg(feature = "slow-log")]
         observation.finish(&result);
         result
